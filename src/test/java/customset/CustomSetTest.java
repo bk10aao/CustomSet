@@ -5,8 +5,11 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
+import java.util.Spliterator;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
@@ -15,6 +18,8 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -32,7 +37,7 @@ class CustomSetTest {
 
     @Test
     public void onCreatingSetWithSize_10_and_loadFactorOf_zero_point_five_constructsCorrectly() {
-        CustomSet<Integer> customSet = new CustomSet<Integer>(10, 0.5f);
+        CustomSet<Integer> customSet = new CustomSet<>(10, 0.5f);
         assertTrue(customSet.isEmpty());
     }
 
@@ -429,6 +434,146 @@ class CustomSetTest {
         IntStream.range(0, 25).forEach(toRetain::add);
         customSet.retainAll(toRetain);
         assertEquals(25, customSet.size());
+    }
+
+    @Test
+    public void spliterator_estimateSize_matchesSetSize() {
+        CustomSet<Integer> set = createDynamicSet(100);
+        assertEquals(100, set.spliterator().estimateSize());
+    }
+
+    @Test
+    public void spliterator_characteristics_areCorrect() {
+        CustomSet<Integer> set = new CustomSet<>();
+        int characteristics = set.spliterator().characteristics();
+
+        assertTrue((characteristics & Spliterator.DISTINCT) != 0);
+        assertTrue((characteristics & Spliterator.SIZED) != 0);
+        assertEquals(0, characteristics & Spliterator.SUBSIZED);
+    }
+
+    @Test
+    void spliterator_tryAdvance_visitsAllElements() {
+        CustomSet<Integer> set = new CustomSet<>(List.of(10, 20, 30, 40, 50));
+        Spliterator<Integer> spliterator = set.spliterator();
+
+        Set<Integer> seen = new HashSet<>();
+        while (spliterator.tryAdvance(seen::add)) { }
+
+        assertEquals(5, seen.size());
+        assertTrue(seen.containsAll(List.of(10, 20, 30, 40, 50)));
+        assertEquals(0, spliterator.estimateSize());
+    }
+
+    @Test
+    void spliterator_forEachRemaining_visitsAllElements() {
+        CustomSet<Integer> set = new CustomSet<>(List.of(1, 2, 3, 4, 5));
+        Spliterator<Integer> spliterator = set.spliterator();
+
+        List<Integer> collected = new ArrayList<>();
+        spliterator.forEachRemaining(collected::add);
+
+        assertEquals(5, collected.size());
+        assertTrue(collected.containsAll(List.of(1, 2, 3, 4, 5)));
+    }
+
+    @Test
+    void spliterator_trySplit_producesValidSplit() {
+        CustomSet<Integer> set = createDynamicSet(100);
+        Spliterator<Integer> original = set.spliterator();
+
+        Spliterator<Integer> split = original.trySplit();
+        assertNotNull(split);
+
+        long originalEst = original.estimateSize();
+        long splitEst = split.estimateSize();
+
+        assertTrue(originalEst >= 0);
+        assertTrue(splitEst >= 0);
+        assertTrue(originalEst + splitEst <= 100 + 5);
+    }
+
+    @Test
+    void spliterator_trySplit_onSmallSet_returnsNull() {
+        CustomSet<Integer> set = new CustomSet<>(List.of(1));
+        Spliterator<Integer> spliterator = set.spliterator();
+        assertNull(spliterator.trySplit());
+    }
+
+    @Test
+    void spliterator_trySplit_thenAdvance_coversAllElements() {
+        CustomSet<Integer> set = createDynamicSet(50);
+        Spliterator<Integer> left = set.spliterator();
+        Spliterator<Integer> right = left.trySplit();
+
+        HashSet<Integer> all = new HashSet<>();
+
+        if (right != null) {
+            right.forEachRemaining(all::add);
+        }
+        left.forEachRemaining(all::add);
+
+        assertEquals(50, all.size());
+    }
+
+    @Test
+    void spliterator_trySplit_multipleTimes() {
+        CustomSet<Integer> set = createDynamicSet(200);
+        Spliterator<Integer> s1 = set.spliterator();
+
+        Spliterator<Integer> s2 = s1.trySplit();
+        Spliterator<Integer> s3 = s1.trySplit();
+
+        Set<Integer> all = new HashSet<>();
+
+        if (s2 != null)
+            s2.forEachRemaining(all::add);
+        if (s3 != null)
+            s3.forEachRemaining(all::add);
+        s1.forEachRemaining(all::add);
+        assertEquals(200, all.size());
+    }
+
+    @Test
+    void spliterator_trySplit_intraChain_splitsSuccessfully() {
+        CustomSet<String> set = new CustomSet<>(4);
+        for (int i = 0; i < 20; i++) {
+            set.add("Key-" + i);
+        }
+
+        Spliterator<String> spliterator = set.spliterator();
+        Spliterator<String> prefix = spliterator.trySplit();
+
+        assertNotNull(prefix, "Spliterator should successfully split");
+
+        Set<String> collected = new HashSet<>();
+        prefix.forEachRemaining(collected::add);
+        spliterator.forEachRemaining(collected::add);
+
+        assertEquals(20, collected.size());
+    }
+
+    @Test
+    void spliterator_trySplit_visitsEveryElementExactlyOnce() {
+        CustomSet<Integer> set = createDynamicSet(1000);
+        set.add(null);
+
+        List<Spliterator<Integer>> parts = new ArrayList<>();
+        parts.add(set.spliterator());
+        for (int round = 0; round < 4; round++)
+            for (Spliterator<Integer> sp : new ArrayList<>(parts)) {
+                Spliterator<Integer> half = sp.trySplit();
+                if (half != null)
+                    parts.add(half);
+            }
+
+        List<Integer> seen = new ArrayList<>();
+        for (Spliterator<Integer> sp : parts)
+            sp.forEachRemaining(seen::add);
+
+        assertTrue(parts.size() > 1, "expected the set to actually be split");
+        assertEquals(set.size(), seen.size());
+        assertEquals(set.size(), new HashSet<>(seen).size());
     }
 
     private static CustomSet<Integer> createDynamicSet(int x) {

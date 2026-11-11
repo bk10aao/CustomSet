@@ -1,11 +1,14 @@
 package customset;
 
+import java.io.Serializable;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.NoSuchElementException;
 import java.util.Set;
+import java.util.Spliterator;
+import java.util.function.Consumer;
 
 import static java.util.Objects.requireNonNull;
 
@@ -19,7 +22,7 @@ import static java.util.Objects.requireNonNull;
  * GitHub account bk10aao - <a href="https://github.com/bk10aao"/>
  * Repository - <a href="https://github.com/bk10aao/CustomSet"/>
  */
-public class CustomSet<E> implements Set<E> {
+public class CustomSet<E> implements Set<E>, Cloneable, Serializable {
 
     private double LOAD_FACTOR = 0.75;
     private int primesIndex = 0;
@@ -82,7 +85,7 @@ public class CustomSet<E> implements Set<E> {
      * @return {@code true} if this set did not already contain the specified element
      */
     public boolean add(final E item) {
-        int index = Math.abs(item.hashCode()) % setSize;
+        int index = (item == null) ? 0 : Math.abs(item.hashCode()) % setSize;
         if(contains(item, index))
             return false;
         if(set[index] == null)
@@ -307,6 +310,16 @@ public class CustomSet<E> implements Set<E> {
     }
 
     /**
+     * Returns a {@link Spliterator} over the elements in this set.
+     *
+     * @return a {@code Spliterator} over the elements in this set
+     */
+    @Override
+    public Spliterator<E> spliterator() {
+        return new CustomSpliterator<>(set, 0, set.length, size);
+    }
+
+    /**
      * Returns an array containing all the elements in this set.
      * The returned array will be "safe" in that no references to it are
      * maintained by this set.
@@ -438,9 +451,82 @@ public class CustomSet<E> implements Set<E> {
         return modified;
     }
 
+    public static class CustomSpliterator<E> implements Spliterator<E> {
+        private final LinkedList<E>[] set;
+        private int bucketIndex;
+        private final int fence;
+        private Iterator<E> currentIterator;
+        private int est;
+
+        public CustomSpliterator(LinkedList<E>[] set, int origin, int fence, int est) {
+            this.set = set;
+            this.bucketIndex = origin;
+            this.fence = fence;
+            this.est = est;
+            this.currentIterator = null;
+        }
+
+        public int characteristics() {
+            return Spliterator.DISTINCT | Spliterator.NONNULL | Spliterator.SIZED;
+        }
+
+        public long estimateSize() {
+            return est;
+        }
+
+        public void forEachRemaining(Consumer<? super E> action) {
+            if(action == null)
+                throw new NullPointerException();
+            if(currentIterator != null)
+                while (currentIterator.hasNext()) {
+                    if (est > 0)
+                        est--;
+                    action.accept(currentIterator.next());
+                }
+            while (bucketIndex < fence) {
+                LinkedList<E> bucket = set[bucketIndex++];
+                if (bucket != null)
+                    for (E e : bucket) {
+                        if (est > 0)
+                            est--;
+                        action.accept(e);
+                    }
+            }
+        }
+
+        public boolean tryAdvance(Consumer<? super E> action) {
+            if (action == null)
+                throw new NullPointerException();
+            while (currentIterator == null || !currentIterator.hasNext()) {
+                if(bucketIndex >= fence)
+                    return false;
+                LinkedList<E> bucket = set[bucketIndex++];
+                if (bucket != null && !bucket.isEmpty())
+                    currentIterator = bucket.iterator();
+            }
+            if (est > 0)
+                est--;
+            action.accept(currentIterator.next());
+            return true;
+        }
+
+        public Spliterator<E> trySplit() {
+            if (est <= 1 || currentIterator != null)
+                return null;
+            int lo = bucketIndex;
+            int mid = (lo + fence) >>> 1;
+            if (lo >= mid)
+                return null;
+            int newlyEstimatedSize = est / 2;
+            est -= newlyEstimatedSize;
+            bucketIndex = mid;
+            return new CustomSpliterator<>(set, lo, mid, newlyEstimatedSize);
+        }
+    }
+
     protected static final int[] primes = { 17, 23, 29, 37, 47, 59, 71, 89, 107, 131, 163, 197, 239, 293, 353, 431, 521, 631, 761, 919,
-                                            1103, 1327, 1597, 1931, 2333, 2801, 3371, 4049, 4861, 5839, 7013, 8419, 10103, 12143, 14591,
-                                            17519, 21023, 25229, 30293, 36353, 43627, 52361, 62851, 75431, 90523, 108631, 130363, 156437,
-                                            187751, 225307, 270371, 324449, 389357, 467237, 560689, 672827, 807403, 968897, 1162687, 1395263,
-                                            1674319, 2009191, 2411033, 2893249, 3471899, 4166287, 4999559, 5999471, 7199369, 8639231, 10367087, 12440509, 14928661, 17914393 };
+            1103, 1327, 1597, 1931, 2333, 2801, 3371, 4049, 4861, 5839, 7013, 8419, 10103, 12143, 14591,
+            17519, 21023, 25229, 30293, 36353, 43627, 52361, 62851, 75431, 90523, 108631, 130363, 156437,
+            187751, 225307, 270371, 324449, 389357, 467237, 560689, 672827, 807403, 968897, 1162687, 1395263,
+            1674319, 2009191, 2411033, 2893249, 3471899, 4166287, 4999559, 5999471, 7199369, 8639231, 10367087, 12440509, 14928661, 17914393 };
 }
