@@ -1,8 +1,12 @@
 package customset;
 
+import java.io.IOException;
+import java.io.InvalidObjectException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
+import java.io.Serial;
 import java.io.Serializable;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.NoSuchElementException;
@@ -14,7 +18,7 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * A custom implementation of the {@link Set} interface.
- * This set does not allow duplicate elements and permits null elements, like {@link HashSet}.
+ * This set does not allow duplicate elements and permits null elements.
  *
  * @param <E> the type of elements maintained by this set
  * @author Benjamin Kane
@@ -24,12 +28,15 @@ import static java.util.Objects.requireNonNull;
  */
 public class CustomSet<E> implements Set<E>, Cloneable, Serializable {
 
-    private double LOAD_FACTOR = 0.75;
-    private int primesIndex = 0;
-    private int size = 0;
-    private int setSize = primes[primesIndex];
+    private transient double LOAD_FACTOR = 0.75;
 
-    private LinkedList<E>[] set;
+    private transient int primesIndex = 0;
+    private transient int size = 0;
+    private transient int setSize = primes[primesIndex];
+
+    private transient LinkedList<E>[] set;
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     /**
      * Constructs an empty set with default initial capacity (17) and load factor (0.75).
@@ -533,6 +540,70 @@ public class CustomSet<E> implements Set<E>, Cloneable, Serializable {
 
     private int bucketIndex(final Object item) {
         return (item == null) ? 0 : Math.floorMod(item.hashCode(), setSize);
+    }
+
+    /**
+     * Reconstitutes this set from a stream (that is, deserializes it).
+     *
+     * @param in the object input stream to read from
+     * @throws IOException if an I/O error occurs while reading from the stream
+     * @throws ClassNotFoundException if the class of a serialized object cannot be found
+     */
+    @Serial
+    private void readObject(final ObjectInputStream in) throws IOException, ClassNotFoundException {
+        in.defaultReadObject();
+        double readLoadFactor = in.readDouble();
+        int readPrimesIndex = in.readInt();
+        int readSetSize = in.readInt();
+        int readSize = in.readInt();
+
+        if (readLoadFactor <= 0 || Double.isNaN(readLoadFactor) || Double.isInfinite(readLoadFactor))
+            throw new InvalidObjectException("Invalid load factor: " + readLoadFactor);
+        if (readPrimesIndex < 0 || readPrimesIndex >= primes.length)
+            throw new InvalidObjectException("Invalid primesIndex: " + readPrimesIndex);
+        if (readSetSize != primes[readPrimesIndex])
+            throw new InvalidObjectException("Invalid setSize: " + readSetSize);
+        if (readSize < 0)
+            throw new InvalidObjectException("Invalid size: " + readSize);
+        this.LOAD_FACTOR = readLoadFactor;
+        this.primesIndex = readPrimesIndex;
+        this.setSize = readSetSize;
+        this.size = 0;
+        this.set = new LinkedList[this.setSize];
+
+        for (int i = 0; i < readSize; i++) {
+            E element = (E) in.readObject();
+            int index = bucketIndex(element);
+            if (!contains(element, index)) {
+                if (this.set[index] == null)
+                    this.set[index] = new LinkedList<>();
+                this.set[index].add(element);
+                this.size++;
+            }
+        }
+
+        if (this.size != readSize) {
+            throw new InvalidObjectException("Duplicate elements or size mismatch during deserialization");
+        }
+    }
+
+    /**
+     * Saves the state of this set to a stream (that is, serializes it).
+     *
+     * @param out the object output stream to write to
+     * @throws IOException if an I/O error occurs while writing to the stream
+     */
+    @Serial
+    private void writeObject(final ObjectOutputStream out) throws IOException {
+        out.defaultWriteObject();
+        out.writeDouble(LOAD_FACTOR);
+        out.writeInt(primesIndex);
+        out.writeInt(setSize);
+        out.writeInt(size);
+        for (LinkedList<E> bucket : set)
+            if (bucket != null)
+                for (E element : bucket)
+                    out.writeObject(element);
     }
 
     protected static final int[] primes = { 17, 23, 29, 37, 47, 59, 71, 89, 107, 131, 163, 197, 239, 293, 353, 431, 521, 631, 761, 919,
