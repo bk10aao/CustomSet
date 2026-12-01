@@ -179,14 +179,6 @@ class CustomSetTest {
     }
 
     @Test
-    public void givenNonEmptySet_onRetainAllWithNullValue_throwsNullPointerException() {
-        CustomSet<Integer> customSet = createDynamicSet(5);
-        Collection<Object> containsNull = new ArrayList<>(List.of(1, 2, 3));
-        containsNull.add(null);
-        assertThrows(NullPointerException.class, () -> customSet.retainAll(containsNull));
-    }
-
-    @Test
     public void givenSetOfValue_10_20_30_40_50_onRetainAllForCollection_20_30_returnsSetOf_20_30() {
         CustomSet<Integer> customSet = new CustomSet<>(List.of(10, 20, 30, 40, 50));
         Collection<Integer> c = new ArrayList<>(List.of(20, 30));

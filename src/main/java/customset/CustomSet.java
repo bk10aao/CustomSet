@@ -13,14 +13,14 @@ import java.util.function.Consumer;
 import static java.util.Objects.requireNonNull;
 
 /**
- * A custom implementation of the {@link Set} interface/>.
- * This set does not allow duplicate elements and permits null elements, like {@link HashSet}}.
+ * A custom implementation of the {@link Set} interface.
+ * This set does not allow duplicate elements and permits null elements, like {@link HashSet}.
  *
  * @param <E> the type of elements maintained by this set
  * @author Benjamin Kane
- * LinkedIn - <a href="https://www.linkedin.com/in/benjamin-kane-81149482/"/>
- * GitHub account bk10aao - <a href="https://github.com/bk10aao"/>
- * Repository - <a href="https://github.com/bk10aao/CustomSet"/>
+ * LinkedIn - <a href="https://www.linkedin.com/in/benjamin-kane-81149482/">Benjamin Kane</a>
+ * GitHub account bk10aao - <a href="https://github.com/bk10aao">bk10aao</a>
+ * Repository - <a href="https://github.com/bk10aao/CustomSet">CustomSet</a>
  */
 public class CustomSet<E> implements Set<E>, Cloneable, Serializable {
 
@@ -67,7 +67,8 @@ public class CustomSet<E> implements Set<E>, Cloneable, Serializable {
      *
      * @param initialCapacity the initial capacity
      * @param loadFactor the load factor
-     * @throws IllegalArgumentException if the initial capacity is negative or the load factor is non-positive or NaN
+     * @throws IllegalArgumentException if the initial capacity is negative or the load factor is
+     *         non-positive, {@code NaN}, or infinite
      */
     public CustomSet(final int initialCapacity, final double loadFactor) {
         if(initialCapacity < 0 || loadFactor <= 0 || Double.isNaN(loadFactor) || Double.isInfinite(loadFactor))
@@ -85,14 +86,14 @@ public class CustomSet<E> implements Set<E>, Cloneable, Serializable {
      * @return {@code true} if this set did not already contain the specified element
      */
     public boolean add(final E item) {
-        int index = (item == null) ? 0 : Math.abs(item.hashCode()) % setSize;
+        int index = bucketIndex(item);
         if(contains(item, index))
             return false;
         if(set[index] == null)
             set[index] = new LinkedList<>();
         set[index].add(item);
         size++;
-        if((double) size / (double) setSize > LOAD_FACTOR && primesIndex < primes.length)
+        if((double) size / (double) setSize > LOAD_FACTOR && primesIndex < primes.length - 1)
             expand();
         return true;
     }
@@ -126,6 +127,11 @@ public class CustomSet<E> implements Set<E>, Cloneable, Serializable {
         set = new LinkedList[setSize];
     }
 
+    /**
+     * Returns a shallow copy of this set. The elements themselves are not cloned.
+     *
+     * @return a shallow copy of this set
+     */
     public CustomSet<E> clone() {
         return new CustomSet<>(this);
     }
@@ -138,8 +144,7 @@ public class CustomSet<E> implements Set<E>, Cloneable, Serializable {
      * @return {@code true} if this set contains the specified element
      */
     public boolean contains(final Object item) {
-        requireNonNull(item);
-        int index = Math.abs(item.hashCode()) % setSize;
+        int index = bucketIndex(item);
         if(set[index] == null)
             return false;
         return set[index].contains(item);
@@ -162,11 +167,12 @@ public class CustomSet<E> implements Set<E>, Cloneable, Serializable {
     }
 
     /**
-     * Compares this set with another custom set for equality. Returns true if the other
-     * set has the same size and contains all the same elements.
+     * Compares the specified object with this set for equality. Returns {@code true} if the
+     * specified object is also a {@link Set}, the two sets have the same size, and every member
+     * of the specified set is contained in this set.
      *
-     * @param o the object to compare with
-     * @return true if the sets are equal
+     * @param o the object to be compared for equality with this set
+     * @return {@code true} if the specified object is equal to this set
      */
     public boolean equals(final Object o) {
         if(o == this)
@@ -188,7 +194,7 @@ public class CustomSet<E> implements Set<E>, Cloneable, Serializable {
         for (LinkedList<E> list : set)
             if (list != null)
                 for (E e : list)
-                    sum += e.hashCode();
+                    sum += (e == null) ? 0 : e.hashCode();
         return sum;
     }
 
@@ -242,8 +248,7 @@ public class CustomSet<E> implements Set<E>, Cloneable, Serializable {
      * @return {@code true} if this set contained the specified element
      */
     public boolean remove(final Object item) {
-        requireNonNull(item);
-        int index = Math.abs(item.hashCode()) % setSize;
+        int index = bucketIndex(item);
         if(!contains(item, index))
             return false;
         set[index].remove(item);
@@ -285,12 +290,10 @@ public class CustomSet<E> implements Set<E>, Cloneable, Serializable {
      *
      * @param c collection containing elements to be retained in this set
      * @return {@code true} if this set changed as a result of the call
-     * @throws NullPointerException if the specified collection is null or contains null elements
+     * @throws NullPointerException if the specified collection is null
      */
     public boolean retainAll(final Collection<?> c) {
         requireNonNull(c);
-        if(c.contains(null))
-            throw new NullPointerException();
         boolean modified = false;
         for(int i = 0; i < set.length; i++)
             if(set[i] != null)
@@ -365,9 +368,11 @@ public class CustomSet<E> implements Set<E>, Cloneable, Serializable {
     }
 
     /**
-     * Returns String representation of CustomSet
+     * Returns a string representation of this set. The string representation consists of a list of
+     * the set's elements enclosed in braces ({@code "{}"}). Adjacent elements are separated by the
+     * characters {@code ", "} (a comma followed by a space).
      *
-     * @return String representation of CustomSet
+     * @return a string representation of this set
      */
     public String toString() {
         if(size == 0)
@@ -386,7 +391,9 @@ public class CustomSet<E> implements Set<E>, Cloneable, Serializable {
     }
 
     private boolean contains(final Object item, final int index) {
-        return set[index] != null && set[index].contains(item);
+        if (set[index] == null)
+            return false;
+        return set[index].contains(item);
     }
 
     private void expand() {
@@ -395,11 +402,11 @@ public class CustomSet<E> implements Set<E>, Cloneable, Serializable {
         for (LinkedList<E> list : set)
             if (list != null)
                 for (E item : list) {
-                    int index = Math.abs(item.hashCode()) % setSize;
+                    int index = bucketIndex(item);
                     if (newSet[index] == null)
                         newSet[index] = new LinkedList<>();
                     newSet[index].add(item);
-            }
+                }
         set = newSet;
     }
 
@@ -428,7 +435,7 @@ public class CustomSet<E> implements Set<E>, Cloneable, Serializable {
         for (LinkedList<E> es : set)
             if (es != null)
                 for (E item : es) {
-                    int index = Math.abs(item.hashCode()) % setSize;
+                    int index = bucketIndex(item);
                     if (newSet[index] == null)
                         newSet[index] = new LinkedList<>();
                     newSet[index].add(item);
@@ -467,7 +474,7 @@ public class CustomSet<E> implements Set<E>, Cloneable, Serializable {
         }
 
         public int characteristics() {
-            return Spliterator.DISTINCT | Spliterator.NONNULL | Spliterator.SIZED;
+            return Spliterator.DISTINCT | Spliterator.SIZED;
         }
 
         public long estimateSize() {
@@ -522,6 +529,10 @@ public class CustomSet<E> implements Set<E>, Cloneable, Serializable {
             bucketIndex = mid;
             return new CustomSpliterator<>(set, lo, mid, newlyEstimatedSize);
         }
+    }
+
+    private int bucketIndex(final Object item) {
+        return (item == null) ? 0 : Math.floorMod(item.hashCode(), setSize);
     }
 
     protected static final int[] primes = { 17, 23, 29, 37, 47, 59, 71, 89, 107, 131, 163, 197, 239, 293, 353, 431, 521, 631, 761, 919,
